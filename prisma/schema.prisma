@@ -1,0 +1,63 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Wallet {
+  id                        String        @id @default(uuid()) @db.Uuid
+  name                      String        @db.VarChar(100)
+  created_at                DateTime      @default(now())
+  updated_at                DateTime      @updatedAt
+
+  transactions              Transaction[] @relation("WalletTransactions")
+  relatedTransactions       Transaction[] @relation("RelatedWalletTransactions")
+
+  @@map("wallets")
+}
+
+enum TransactionType {
+  credit
+  debit
+}
+
+// Transactions are immutable - once created, they should never be updated or deleted
+// Double-entry bookkeeping: each transfer creates two transactions (debit from source, credit to destination)
+model Transaction {
+  id                  String          @id @default(uuid()) @db.Uuid
+  wallet_id           String          @db.Uuid
+  type                TransactionType
+  amount              Decimal         @db.Decimal(15, 2)
+  related_wallet_id   String?         @db.Uuid
+  reference           String          @db.VarChar(100)
+  narration           String          @db.Text
+  created_at          DateTime        @default(now())
+
+  wallet              Wallet          @relation("WalletTransactions", fields: [wallet_id], references: [id])
+  relatedWallet       Wallet?         @relation("RelatedWalletTransactions", fields: [related_wallet_id], references: [id])
+
+  @@index([reference])
+  @@map("transactions")
+}
+
+model IdempotencyKey {
+  id              String   @id @default(uuid()) @db.Uuid
+  idempotency_key String   @unique @db.Uuid
+  request_hash    String   @db.VarChar(64)
+  response        Json
+  created_at      DateTime @default(now())
+  expires_at      DateTime
+
+  @@index([idempotency_key])
+  @@map("idempotency_keys")
+}
